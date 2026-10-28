@@ -1,0 +1,27 @@
+# Archivos temporales de Python y Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Entornos y credenciales
+.venv/
+.env
+credentials*.json
+token*.json
+
+# Datos satelitales y datasets
+*.tif
+*.tiff
+*.h5
+*.hdf5
+*.npy
+*.npz
+
+# Modelos entrenados
+*.keras
+*.pt
+*.pth
+
+# Resultados generados
+outputs/
+results/
