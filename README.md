@@ -1,6 +1,6 @@
 # Detección de áreas quemadas con SAR (Sentinel-1) y una CNN
 
-Código de la tesis de Damián Franco (Instituto Balseiro / INVAP). La versión usada en la tesis es el tag `final`.
+Código de la tesis de Damián Franco (Instituto Balseiro / INVAP). Esta versión, que incluye las correcciones de revisión y las pruebas sin BatchNorm, corresponde al tag `revision-jurado`.
 
 El modelo es una red convolucional que recibe parches de 55 × 55 píxeles de Sentinel-1 (VV y VH antes y después del incendio, y su variabilidad temporal) y estima si el parche está quemado. Se entrena con incendios de Canadá, California y El Bolsón, y se evalúa en Epuyén, que no participa del entrenamiento.
 
@@ -13,23 +13,27 @@ Los notebooks están pensados para Google Colab con GPU (T4) y Google Drive. Se 
 | 1 | `notebooks/01_Etiquetas_kmap_y_stacks.ipynb` | Arma las etiquetas SAR (k-map) y exporta los stacks de Sentinel-1 desde Google Earth Engine |
 | 2 | `notebooks/10_descarga_perimetros_oficiales.ipynb` | Descarga los perímetros oficiales de los incendios |
 | 3 | `notebooks/09_mascaras_opticas_dNBR.ipynb` | Arma las máscaras ópticas dNBR de Sentinel-2 que se usan para evaluar |
-| 4 | `notebooks/04_Modelo_definitivo_con_batchnorm.ipynb` | Genera los parches, entrena el modelo final y hace los mapas |
+| 4 | `notebooks/04_Modelo_definitivo_con_batchnorm.ipynb` | Genera los parches, entrena el modelo final y genera los mapas |
 
-Los otros notebooks son pruebas y comparaciones; no hacen falta para el resultado final:
+Los demás notebooks corresponden a análisis complementarios, pruebas con SAOCOM y experimentos de la revisión; no hacen falta para reproducir el modelo final:
 
 | Notebook | Contenido |
 |---|---|
 | `02_Stacks_y_generacion_de_parches.ipynb` | Revisión de los stacks y parches de una etapa previa |
 | `03_Analisis_de_parches.ipynb` | Análisis estadístico de los parches |
-| `05_Modelo_sin_batchnorm.ipynb` y `06_Evaluacion_modelo_sin_batchnorm.ipynb` | El mismo modelo sin BatchNorm, para comparar |
-| `07_SAOCOM_vs_Sentinel1_stack.ipynb` y `08_Entrenamiento_SAOCOM_y_SENTINEL1.ipynb` | Pruebas con SAOCOM |
+| `05_Modelo_sin_batchnorm.ipynb` y `06_Evaluacion_modelo_sin_batchnorm.ipynb` | Prueba exploratoria sin BatchNorm con ajustes de entrenamiento (una semilla, L2 = 1e-4, inicialización He y 40 épocas) y su evaluación |
+| `07_SAOCOM_vs_Sentinel1_stack.ipynb` y `08_Entrenamiento_SAOCOM_y_SENTINEL1.ipynb` | Pruebas con imágenes SAOCOM (banda L) y combinación con Sentinel-1 |
+| `11_sin_batchnorm_estricto.ipynb` | Comparación estricta sin BatchNorm (mismos parches HDF5, normalización e hiperparámetros que el modelo final, 3 semillas) y verificación del esquema de normalización y armado de batches |
+| `12_comparacion_BN_y_matrices.ipynb` | Comparación por parche entre modelos (media y desvío entre semillas), matrices de confusión y `accuracy` |
+| `13_comparacion_por_pixel_Epuyen.ipynb` | Comparación por píxel en Epuyén contra dNBR (curvas precisión-recall, áreas y falsas alarmas, y mapas con fondo en escala de grises) |
+| `14_pruebas.ipynb` | Pruebas, figuras y análisis complementarios (respuesta espectral NIR/SWIR de Sentinel-2 en Epuyén) |
 | `Archive/` | Versiones anteriores |
 
-Cada corrida del `04` guarda sus resultados en una carpeta nueva `CNN_QUEMADOS_RESULTADOS/16_patagonia_en_val/<fecha_hora>`. Las celdas de mapas apuntan a la corrida de la tesis (`20261105_220345`); si se reentrena, hay que cambiar esa ruta.
+Cada corrida del `04` guarda sus resultados en una carpeta nueva `CNN_QUEMADOS_RESULTADOS/16_patagonia_en_val/<fecha_hora>` y usa `RUN_FINAL` en todo el notebook. Para re-evaluar la corrida de la tesis sin reentrenar, basta fijar `RUN_ID = '20261105_220345'` en la celda inicial.
 
 ## Datos
 
-Los datos no están en el repositorio por su tamaño. Se pueden reconstruir con los notebooks 01, 10 y 09 (hace falta una cuenta de Google Earth Engine; el ID del proyecto se cambia al principio de cada notebook). Los datos procesados y los modelos entrenados se pueden pedir a damian.franco@ib.edu.ar.
+Los datos no están en el repositorio por su tamaño. Se pueden reconstruir con los notebooks `01`, `10` y `09` (hace falta una cuenta de Google Earth Engine; el ID del proyecto se configura al principio de cada notebook). Los datos procesados y los modelos entrenados se pueden solicitar a damian.franco@ib.edu.ar.
 
 Los notebooks esperan esta estructura en Google Drive (`/content/drive/MyDrive`):
 
@@ -43,16 +47,16 @@ Contiene datos modificados de Copernicus Sentinel (2017–2026), procesados con 
 
 ## Método en resumen
 
-- **Etiqueta SAR (k-map):** un píxel se marca quemado si su retrodispersión cambió más de 2 desvíos normales respecto de la imagen previa al incendio (en VV o VH). Un parche es positivo si más del 35 % de sus píxeles están quemados; donde hay perímetro oficial, solo cuentan los que caen dentro.
-- **Particiones espaciales:** cada bloque de terreno va entero a train, validación o test, para que no se mezclen zonas vecinas. Canadá y California: 60 / 20 / 20 %. El Bolsón: 60 / 40 % (train / validación). Epuyén: 100 % test.
-- **Red:** 15 capas convolucionales (Conv → BatchNorm → ReLU) con 32 filtros, dropout 0,5 y salida sigmoide. Adam (lr = 3e-4), L2 = 1e-3, hasta 15 épocas, se guarda la época con mejor PR-AUC de validación. Hiperparámetros elegidos con Optuna.
+- **Etiqueta SAR (k-map):** un píxel se marca quemado si supera el umbral empírico k = 2 del operador adoptado de Ban et al. (en VV o VH). Un parche es positivo si más del 35 % de sus píxeles están quemados; donde hay perímetro oficial, solo cuentan los que caen dentro.
+- **Particiones espaciales:** cada bloque de terreno se asigna entero a train, validación o test sin dividirse entre conjuntos (aunque bloques de conjuntos diferentes pueden ser adyacentes, ya que no se incluye una franja de guarda). Canadá y California: 60 / 20 / 20 %. El Bolsón: 60 / 40 % (train / validación). Epuyén: 100 % test.
+- **Red:** 15 capas convolucionales (Conv → BatchNorm → ReLU) con 32 filtros, dropout 0,5 y salida sigmoide. Adam (lr = 3e-4), L2 = 1e-3, hasta 15 épocas; se guarda la época con mejor PR-AUC de validación. Hiperparámetros elegidos con Optuna.
 - **Ensamble:** promedio de 3 semillas (42, 7, 123).
-- **Umbrales:** el de máximo F1 en validación. Se calculan dos: **general** (toda la validación) = 0,652 y **Patagonia** (solo El Bolsón) = 0,434.
+- **Umbrales:** el de máximo F1 en validación. Se calculan dos: **general** (toda la validación) = 0,651 y **Patagonia** (solo El Bolsón) = 0,434.
 - **Referencias ópticas:** Epuyén se evalúa contra dNBR ≥ 0,27. En Camp Fire el umbral de dNBR (0,125) se calibró contra el perímetro oficial en las zonas de validación.
 
 ## Resultados principales
 
-Por parche, ensamble:
+Por parche, ensamble (modelo final con BatchNorm):
 
 | Conjunto | Umbral | Precisión | Recall | F1 |
 |---|---|---:|---:|---:|
@@ -69,8 +73,19 @@ Por píxel, escena completa de la última fecha:
 | Camp Fire vs. perímetro oficial | CNN, umbral Patagonia | 0,831 | 0,837 | 0,834 |
 | Camp Fire vs. perímetro oficial | k-map | 0,580 | 0,455 | 0,510 |
 
+### Comparación estricta con y sin BatchNorm
+
+Al remover BatchNorm manteniendo exactamente los mismos parches, normalización, hiperparámetros y ensamble de 3 semillas (`11`–`13`, evaluados al umbral Patagonia u = 0,434), el desempeño se mantiene equivalente e incluso reduce falsas alarmas en Epuyén:
+
+| Modelo (ensamble de 3 semillas) | Test interno PR-AUC (parche) | Epuyén última fecha PR-AUC / F1 (parche) | Epuyén última fecha PR-AUC / F1 (píxel vs. dNBR) | Falsas alarmas Epuyén |
+|---|---:|---:|---:|---:|
+| Con BatchNorm (`04`) | 0,970 | 0,912 / 0,839 | 0,766 / 0,738 | 2.542 ha |
+| Sin BatchNorm estricto (`11`) | 0,968 | 0,924 / 0,866 | 0,770 / 0,750 | 1.830 ha |
+
+En contraste, la variante exploratoria `05` (una sola semilla y cambios simultáneos de L2, épocas y normalización) cae a un PR-AUC por píxel de 0,720 en Epuyén, confirmando que la degradación provenía de esos cambios y no de la eliminación de BatchNorm.
+
 ## Dependencias
 
-Probado en Google Colab con Python 3.13. Paquetes principales: tensorflow / keras, numpy, pandas, scipy, scikit-learn, h5py, rasterio, geopandas, pyogrio, matplotlib, optuna, earthengine-api y geemap. La última celda del notebook 04 imprime las versiones exactas.
+Probado en Google Colab con Python 3.13. Paquetes principales: `tensorflow` / `keras`, `numpy`, `pandas`, `scipy`, `scikit-learn`, `h5py`, `rasterio`, `geopandas`, `pyogrio`, `matplotlib`, `optuna`, `earthengine-api` y `geemap`. La última celda del notebook `04` imprime las versiones exactas.
 
-Las semillas están fijadas, pero el entrenamiento en GPU no es del todo determinista: al repetirlo pueden aparecer diferencias pequeñas en las métricas.
+Las semillas están fijadas, pero el entrenamiento en GPU no es completamente determinista: al repetirlo pueden aparecer diferencias pequeñas en las métricas.
