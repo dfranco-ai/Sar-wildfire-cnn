@@ -75,14 +75,15 @@ Por píxel, escena completa de la última fecha:
 
 ### Comparación estricta con y sin BatchNorm
 
-Al remover BatchNorm manteniendo exactamente los mismos parches, normalización, hiperparámetros y ensamble de 3 semillas (`11`–`13`, evaluados al umbral Patagonia u = 0,434), el desempeño se mantiene equivalente e incluso reduce falsas alarmas en Epuyén:
+Al remover BatchNorm manteniendo exactamente los mismos parches, normalización, hiperparámetros y ensamble de 3 semillas (`11`–`13`, evaluados al umbral Patagonia u = 0,434), no se observan diferencias mayores que la variabilidad entre semillas:
 
 | Modelo (ensamble de 3 semillas) | Test interno PR-AUC (parche) | Epuyén última fecha PR-AUC / F1 (parche) | Epuyén última fecha PR-AUC / F1 (píxel vs. dNBR) | Falsas alarmas Epuyén |
 |---|---:|---:|---:|---:|
 | Con BatchNorm (`04`) | 0,970 | 0,912 / 0,839 | 0,766 / 0,738 | 2.542 ha |
 | Sin BatchNorm estricto (`11`) | 0,968 | 0,924 / 0,866 | 0,770 / 0,750 | 1.830 ha |
 
-En contraste, la variante exploratoria `05` (una sola semilla y cambios simultáneos de L2, épocas y normalización) cae a un PR-AUC por píxel de 0,720 en Epuyén, confirmando que la degradación provenía de esos cambios y no de la eliminación de BatchNorm.
+Con el mismo umbral, el modelo sin BatchNorm marca menos falsas alarmas en Epuyén (1.830 ha frente a 2.542 ha), pero también detecta menos superficie (recall por píxel 0,718 frente a 0,744), por lo que esa diferencia no permite concluir que sus errores sean mejores.
+En contraste, la variante exploratoria `05` (una sola semilla y cambios simultáneos de L2, épocas y normalización) cae a un PR-AUC por píxel de 0,720 en Epuyén, lo que indica que la degradación se debe a esos cambios en conjunto (no se aisló cuál) y no a la eliminación de BatchNorm.
 
 ## Dependencias
 
